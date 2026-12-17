@@ -34,14 +34,35 @@
   function ownPhrases(sv, type, key, skipId) {
     if (!type) return [];
     const std = new Set([...(PHRASES[type] || []), W_OK, W_NO].map(t => t.trim())), seen = new Set(), out = [];
+    // a standard remark with its values filled in is still the standard one
+    const tpl = (PHRASES[type] || []).filter(t => /\{[^}]*\}/.test(t)).map(t => new RegExp('^' + t.trim().split(/\{[^}]*\}/).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.+?') + '$'));
     for (const x of sv.records) {
       const t = (x[key] || '').trim();
-      if (x.obstacle !== type || !t || std.has(t) || /about %\.$/.test(t) || seen.has(t)) continue;
+      if (x.obstacle !== type || !t || std.has(t) || /about %\.$/.test(t) || seen.has(t) || tpl.some(re => re.test(t))) continue;
       seen.add(t); out.push(t);
     }
     return out.reverse();   // newest first
   }
-  const phLabel = t => { const m = /about (\d+)%\.$/.exec(t); return m ? `%${m[1]}` : /about %\.$/.test(t) ? 'Diğer %…' : t; };   // slope buttons show only the percentage
+  const phLabel = t => { const m = /about %(\d+)\.$/.exec(t); return m ? `%${m[1]}` : /about %\{[^}]*\}\.$/.test(t) ? 'Diğer %…' : phShow(t); };
+  const phShow = t => String(t).replace(/\{\s*\}/g, '…').replace(/\{([^}]*)\}/g, '[$1]');   // a value to fill in shows as [6,0]
+  const hasVars = t => /\{[^}]*\}/.test(t || '');
+  /* a standard remark with values in {braces}: one box per value, filled with the usual one; OK puts the finished sentence in */
+  function fillVars(t, done) {
+    document.querySelectorAll('.sheet').forEach(x => x.remove());
+    const parts = String(t).split(/(\{[^}]*\})/), vars = [];
+    const html = parts.map(x => { const m = /^\{([^}]*)\}$/.exec(x); if (!m) return esc(x); vars.push(m[1].trim()); return `<input data-v="${vars.length - 1}" value="${esc(m[1].trim())}" inputmode="${/^[\d.,\s]*$/.test(m[1]) ? 'decimal' : 'text'}" style="display:inline-block;width:${Math.max(4, m[1].trim().length + 2)}ch;min-width:60px;padding:4px 8px;margin:2px 4px;font:inherit;font-weight:600;border:2px solid var(--pri,#1E3A5F);border-radius:8px">`; }).join('');
+    const d = document.createElement('div'); d.className = 'sheet';
+    d.innerHTML = `<div class="sheet-bg" data-x="1"></div><div class="sheet-box" role="dialog" aria-label="Değerleri girin" style="width:min(620px,calc(100vw - 32px))"><b>Değerleri girin</b>
+      <span class="hint">Çerçeveli kutulardaki değerleri bu engele göre düzeltin.</span>
+      <div style="font-size:16px;line-height:2.1">${html}</div>
+      <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" data-x="1">İptal</button><button class="btn pri" id="fvok">Uygula</button></div></div>`;
+    document.body.appendChild(d);
+    const ins = [...d.querySelectorAll('[data-v]')]; if (ins[0]) { ins[0].focus(); ins[0].select(); }
+    const ok = () => { let k = 0; const out = parts.map(x => /^\{[^}]*\}$/.test(x) ? (ins[k++].value.trim()) : x).join('').replace(/\s+([.,])/g, '$1').replace(/\s{2,}/g, ' ').trim(); d.remove(); done(out); };
+    d.querySelector('#fvok').onclick = ok;
+    ins.forEach((el, i) => el.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (ins[i + 1]) ins[i + 1].focus(); else ok(); } }));
+    d.addEventListener('click', e => { if (e.target.dataset.x) d.remove(); });
+  }   // slope buttons show only the percentage
   const COLORS = [['red', 'Kırmızı', '#FF0000'], ['yellow', 'Sarı', '#FFFF00'], ['magenta', 'Magenta', '#FF00FF'], ['purple', 'Mor', '#7030A0'], ['blue', 'Mavi', '#4F81BD'], ['green', 'Yeşil', '#92D050']];
   const COLNAME = Object.fromEntries(COLORS.map(c => [c[0], c[1].toLowerCase()]));
 
@@ -206,7 +227,7 @@
       rec.latDec = pos.lat; rec.lonDec = pos.lon; rec.acc = pos.acc;   // KM is worked out at report time (routeKm)
     } else if (parent) { rec.latDec = parent.latDec; rec.lonDec = parent.lonDec; }
     if (rec.latDec != null) { rec.lat = Geo.dms(rec.latDec, true); rec.lon = Geo.dms(rec.lonDec, false); }
-    if (name && PHRASES[name] && PHRASES[name].length === 1 && !/%/.test(PHRASES[name][0]) && !/Overhead|Bridge|Culvert/.test(name)) rec.remarks = PHRASES[name][0];
+    if (name && PHRASES[name] && PHRASES[name].length === 1 && !/[%{]/.test(PHRASES[name][0]) && !/Overhead|Bridge|Culvert/.test(name)) rec.remarks = PHRASES[name][0];
     if (o.t) rec.t = o.t; if (o.source) rec.source = o.source;
     if (parent) sv.records.push(rec);
     else { sv.records.splice(insertAt(sv), 0, rec); if (sv.insertAfter) sv.insertAfter = rec.id; }   // the next one follows this one
@@ -518,7 +539,7 @@
     road: { paved_ok: 'The road condition on this route is suitable for current transportation. The whole road is paved with asphalt and there is no critical narrow point.' },
   };
   /* ---------- start screen (after sign-in), profile, preferences ---------- */
-  const APP_VER = '2.0 (w70)';
+  const APP_VER = '2.0 (w71)';
   const ico = (d, sz = 22, sw = 2) => `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const IC = {
     folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 13h8M8 16h5"/>',
@@ -1352,7 +1373,7 @@
           rec.latDec = pos.lat; rec.lonDec = pos.lon; rec.acc = pos.acc;
         } else if (parent) { rec.latDec = parent.latDec; rec.lonDec = parent.lonDec; }
         if (rec.latDec != null) { rec.lat = Geo.dms(rec.latDec, true); rec.lon = Geo.dms(rec.lonDec, false); }
-        if (PHRASES[name] && PHRASES[name].length === 1 && !/%/.test(PHRASES[name][0]) && !/Overhead|Bridge|Culvert/.test(name)) rec.remarks = PHRASES[name][0];
+        if (PHRASES[name] && PHRASES[name].length === 1 && !/[%{]/.test(PHRASES[name][0]) && !/Overhead|Bridge|Culvert/.test(name)) rec.remarks = PHRASES[name][0];
         sv.records.push(rec); sv.selected = rec.id; await DB.putSurvey(sv); 
         go(`#/r/${sv.id}/${rec.id}`);
       };
@@ -1396,7 +1417,7 @@
           <span style="flex:1;font-size:13px;font-weight:600;color:${cls === 'bad' ? 'var(--badtx)' : 'var(--oktx)'}">${st.general || v == null ? '' : v < lim ? fmt(lim - v, 2) + ' m eksik' : 'Uygun'}</span>
           ${r.heights.length > 1 ? `<button class="btn sm" data-hdel="${i}" aria-label="Sil">×</button>` : ''}</div>
           ${r.heights.length > 1 ? `<div class="hrem"><input data-hr="${i}" value="${esc(h.remark || '')}" placeholder="${esc(h.label || 'H' + (i + 1))} remark: yaz ya da listeden seç" aria-label="${esc(h.label || 'H')} remark">
-            <select data-hrs="${i}" aria-label="Hazır Remark"><option value="">Seç…</option>${(PHRASES[r.obstacle] || []).map((t, j) => `<option value="${j}">${esc(t.length > 70 ? t.slice(0, 68) + '…' : t)}</option>`).join('')}</select></div>` : ''}`;   // H1, H2…: each its own remark (report: one line each)
+            <select data-hrs="${i}" aria-label="Hazır Remark"><option value="">Seç…</option>${(PHRASES[r.obstacle] || []).map((t, j) => `<option value="${j}">${esc(phShow(t).length > 70 ? phShow(t).slice(0, 68) + '…' : phShow(t))}</option>`).join('')}</select></div>` : ''}`;   // H1, H2…: each its own remark (report: one line each)
       };
       const sub = SUB[r.obstacle];
       const cw = st.general ? null : pn((sv.project.cargo || {}).width);
@@ -1445,7 +1466,7 @@
           ${r.obstacle ? `${(r.widths || []).length ? `<div class="sec">Genişlik Ölçüleri${cw ? ' · yük ' + fmt(cw, 2) + ' m' : ''}</div>${r.widths.map(wrow).join('')}` : ''}<button class="btn dash sm" id="wadd">+ Genişlik (W) ekle</button>` : ''}
           <label class="f">${isOH ? 'Actions' : 'Remarks'}${isOH && r.actionAuto && !st.general ? ' (otomatik önerildi, düzenlenebilir)' : ''}<textarea id="tx" rows="3">${esc(r[textKey] || '')}</textarea></label>
           ${(() => { const own = ownPhrases(sv, r.obstacle, textKey); OWN = own; return own.length ? `<div class="sec" style="margin-top:2px">Bu etütte yazdıkların</div><div class="chips">${own.slice(0, 3).map((t, i) => `<button class="chip own ${r[textKey] === t ? 'on' : ''}" style="font-size:13px;border-radius:10px;text-align:left;min-height:40px;padding:8px 12px" data-own="${i}">${esc(t)}</button>`).join('')}${own.length > 3 ? `<button class="chip dash" id="ownall" style="font-size:13px;border-radius:10px;min-height:40px">Tümü (${own.length})</button>` : ''}</div>` : ''; })()}
-          ${(PHRASES[r.obstacle] || []).length ? `<div class="chips">${PHRASES[r.obstacle].slice(0, isSlope ? 99 : 4).map((p, i) => `<button class="chip ${isSlope && r[textKey] === p ? 'on' : ''}" style="font-size:13px;border-radius:10px;text-align:left;min-height:40px;padding:8px 12px${isSlope ? ';min-width:58px;justify-content:center;font-weight:600' : ''}" data-ph="${i}">${esc(isSlope ? phLabel(p) : p)}</button>`).join('')}${!isSlope && PHRASES[r.obstacle].length > 4 ? `<button class="chip dash" id="phall" style="font-size:13px;border-radius:10px;min-height:40px">Tüm Hazır Cümleler (${PHRASES[r.obstacle].length})</button>` : ''}</div>` : ''}
+          ${(PHRASES[r.obstacle] || []).length ? `<div class="chips">${PHRASES[r.obstacle].slice(0, isSlope ? 99 : 4).map((p, i) => `<button class="chip ${isSlope && r[textKey] === p ? 'on' : ''}" style="font-size:13px;border-radius:10px;text-align:left;min-height:40px;padding:8px 12px${isSlope ? ';min-width:58px;justify-content:center;font-weight:600' : ''}" data-ph="${i}">${esc(isSlope ? phLabel(p) : phShow(p))}</button>`).join('')}${!isSlope && PHRASES[r.obstacle].length > 4 ? `<button class="chip dash" id="phall" style="font-size:13px;border-radius:10px;min-height:40px">Tüm Hazır Cümleler (${PHRASES[r.obstacle].length})</button>` : ''}</div>` : ''}
           <div class="row" style="justify-content:space-between"><span class="sec">REMARKS Risk Rengi</span>${auto ? `<span class="tag warn">Otomatik: ${COLNAME[auto]}</span>` : ''}</div>
           <div style="display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px">
             ${sw('auto', 'Otomatik', auto ? COLORS.find(c => c[0] === auto)[2] : '#fff', cur == null)}${sw('none', 'Yok', '#fff', cur === 'none')}
@@ -1481,7 +1502,7 @@
         const own = t && !Catalog.def(t) && !['Satellite View', 'Drone View'].includes(t);   // own type: H and W
         if ((TD(t).heights || own) && !(r.heights || []).length) r.heights = [{ label: LAY.heightLabels[0] || 'H', value: null }];
         if ((WIDTH_TYPES.includes(t) || own) && !(r.widths || []).length) r.widths = [{ label: 'W', value: null }];
-        if (!r.remarks && PHRASES[t] && PHRASES[t].length === 1 && !/%/.test(PHRASES[t][0]) && !/Overhead|Bridge|Culvert/.test(t)) r.remarks = PHRASES[t][0];
+        if (!r.remarks && PHRASES[t] && PHRASES[t].length === 1 && !/[%{]/.test(PHRASES[t][0]) && !/Overhead|Bridge|Culvert/.test(t)) r.remarks = PHRASES[t][0];
         /* INFO/BYPASS given the same type as its obstacle (e.g. a bridge's INFO set to Bridge): starts with that obstacle's details and remarks */
         const pa = r.parentId && sv.records.find(x => x.id === r.parentId);
         if (pa && pa.obstacle === t) {
@@ -1505,7 +1526,9 @@
       if (g('wadd')) g('wadd').onclick = () => { read(); r.widths = r.widths || []; r.widths.push({ label: r.widths.length ? '' : 'W', value: null }); draw(); };
       document.querySelectorAll('[data-wv],[data-wl]').forEach(i => i.addEventListener('change', () => { read(); autoW(); draw(); }));
       document.querySelectorAll('[data-hl]').forEach(i => i.addEventListener('change', () => { read(); draw(); }));
-      document.querySelectorAll('[data-hrs]').forEach(sel => sel.addEventListener('change', () => { const t = (PHRASES[r.obstacle] || [])[sel.value]; if (t == null) return; const inp = document.querySelector(`[data-hr="${sel.dataset.hrs}"]`); inp.value = t; sel.value = ''; read(); }));
+      document.querySelectorAll('[data-hrs]').forEach(sel => sel.addEventListener('change', () => { const t = (PHRASES[r.obstacle] || [])[sel.value]; if (t == null) return; const inp = document.querySelector(`[data-hr="${sel.dataset.hrs}"]`); sel.value = '';
+        if (hasVars(t)) return fillVars(t, v => { inp.value = v; read(); draw(); });
+        inp.value = t; read(); }));
       if (g('orig')) g('orig').onclick = () => showOriginal(r.photoId);
       g('rep').onclick = () => sheet(u ? 'Fotoğrafı Değiştir' : 'Fotoğraf ekle', [
         { label: 'Fotoğraf çek', icon: camSvg, cls: 'red', run: async () => { read(); await DB.putSurvey(sv); go(`#/cam/${sv.id}?replace=${r.id}`); } },
@@ -1552,7 +1575,7 @@
         if (nav) { read(); await DB.putSurvey(sv); return; }
         if (s) { read(); r.fields.type = s.dataset.sub; autoAct(); draw(); }
         if (p) applyPh(+p.dataset.ph);
-        if (e.target.closest('#phall')) { read(); sheet(`${OL(r.obstacle)} · Hazır Cümleler`, PHRASES[r.obstacle].map((t, i) => ({ label: t, cls: 'phl', run: () => applyPh(i) })).concat(OWN.map(t => ({ label: t, cls: 'phl', run: () => applyOwn(t) })))); }
+        if (e.target.closest('#phall')) { read(); sheet(`${OL(r.obstacle)} · Hazır Cümleler`, PHRASES[r.obstacle].map((t, i) => ({ label: phShow(t), cls: 'phl', run: () => applyPh(i) })).concat(OWN.map(t => ({ label: t, cls: 'phl', run: () => applyOwn(t) })))); }
         const ow = e.target.closest('[data-own]'); if (ow) applyOwn(OWN[+ow.dataset.own]);
         if (e.target.closest('#ownall')) { read(); sheet(`${OL(r.obstacle)} · Bu Etütte Kullanılanlar`, OWN.map(t => ({ label: t, cls: 'phl', run: () => applyOwn(t) }))); }
         if (c) { read(); r.highlight = c.dataset.col === 'auto' ? null : c.dataset.col; draw(); }
@@ -1604,14 +1627,15 @@
       const lw = settingsOf(sv).general ? null : pn((sv.project.cargo || {}).width), vals = (r.widths || []).map(w => Number(w.value)).filter(v => v > 0);
       if (!lw || !vals.length || isOH) return;
       const cur = (r.remarks || '').trim();
-      if (cur && ![W_OK, W_NO, 'Clearance is sufficient for the passage of the convoy.', 'No mitigation required.', 'The clearance is sufficient for planned transportation operation. No action required.', 'The clearance is not sufficient for planned transportation operation.', 'The clearance is sufficient for transport.', 'No action required.'].includes(cur)) return;   // old wording too
+      if (cur && !['Clearance is sufficient for the planned transport configuration. No mitigation required.', 'Clearance is insufficient for the planned transport configuration. Mitigation measures are required prior to transport.', 'No mitigation required.', W_OK, W_NO, 'Clearance is sufficient for the passage of the convoy.', 'No mitigation required.', 'The clearance is sufficient for planned transportation operation. No action required.', 'The clearance is not sufficient for planned transportation operation.', 'The clearance is sufficient for transport.', 'No action required.'].includes(cur)) return;   // old wording too
       r.remarks = Math.min(...vals) >= lw ? W_OK : W_NO;
     }
     function applyOwn(t) { read(); r[textKey] = t; if (isOH) r.actionAuto = false; draw(); if (document.activeElement) document.activeElement.blur(); }
     function applyPh(i) {   // a standard phrase replaces the text; it never opens the keyboard, except to type the degree in "about %"
-      read(); r[textKey] = PHRASES[r.obstacle][i]; if (isOH) r.actionAuto = false; draw();
-      const tx = document.getElementById('tx'), k = tx.value.lastIndexOf('%');
-      if (k >= 0 && /about %/.test(tx.value)) { tx.focus(); tx.setSelectionRange(k, k + 1); } else if (document.activeElement) document.activeElement.blur();
+      read(); const t = PHRASES[r.obstacle][i];
+      if (hasVars(t)) return fillVars(t, v => { r[textKey] = v; if (isOH) r.actionAuto = false; draw(); });
+      r[textKey] = t; if (isOH) r.actionAuto = false; draw();
+      if (document.activeElement) document.activeElement.blur();
     }
     autoAct(); draw();
     LATE.onfix = rr => {   // position arrived (or gave up) for a photo taken before the GPS had a fix
@@ -2009,7 +2033,7 @@
           <div class="g2"><label class="f">Alt Tip Başlığı (raporda, örn. Line Type / Hat Tipi)<input data-f="subLabel" value="${esc(T.subLabel)}"></label><span></span></div>
           <label class="f">Alt Tip Seçenekleri (her satıra bir tane)<textarea data-f="sub" rows="4">${esc(T.sub.join('\n'))}</textarea></label>
           <div class="g2"><label class="f">Ad alanı (boş = yok, ör. Bridge Name)<input data-f="nameField" value="${esc(T.nameField)}"></label><label class="f">Açıklık alanı (boş = yok, ör. Spans)<input data-f="spansField" value="${esc(T.spansField)}"></label></div>
-          <label class="f">Hazır Remark Cümleleri (her satıra bir cümle)<textarea data-f="phrases" rows="8">${esc(T.phrases.join('\n'))}</textarea></label>
+          <label class="f">Hazır Remark Cümleleri (her satıra bir cümle)<textarea data-f="phrases" rows="8">${esc(T.phrases.join('\n'))}</textarea></label><span class="hint">Değişen bir değeri süslü paranteze yazın, ör. "Road width is {6,0} m." Cümle seçilince bu değer için bir kutu açılır.</span>
         </div></div>`;
     const lookPane = `<div class="pane" style="max-width:720px;gap:14px"><div class="sec">Tema</div>
         <div class="g3">${[['light', 'Açık tema'], ['dark', 'Koyu tema'], ['auto', 'Sistem ayarına göre']].map(([k, l]) => `<button class="chip ${theme() === k ? 'on' : ''}" data-theme="${k}" style="border-radius:12px;min-height:64px">${l}</button>`).join('')}</div>

@@ -10,7 +10,7 @@
   /* which inputs each type opens with (team's list, 18.11.2026); any type can still add H or W by hand */
   const H_TYPES = ['Overhead Cable', 'Overhead Structure', 'Railroad Crossing', 'Port Gate'];
   const WIDTH_TYPES = ['Overhead Structure', 'Bridge', 'Left Turn', 'Right Turn', 'Curve', 'U Turn', 'Roundabout Turn', 'Road Condition', 'Width Obstruction', 'Railroad Crossing', 'Port Gate'];
-  const CURVES = ['Right-hand curve. The available turning radius accommodates the swept path of the planned transport configuration.', 'Left-hand curve. The available turning radius accommodates the swept path of the planned transport configuration.'];
+  const CURVES = ['Right curve.', 'Left curve.'];
   const SUB = {
     'Overhead Structure': ['L-Shaped Signboard', 'Signboard', 'Bridge', 'Traffic Enforcement Camera', 'L-Shaped Traffic Light', 'Traffic Light', 'Pedestrian Bridge', 'Pipeline'],
     'Overhead Cable': ['High Voltage Power Line', 'Medium Voltage Power Line', 'Low Voltage Power Line', 'Telephone Line', 'Railway Communication Cable'],
@@ -18,55 +18,78 @@
     'Culvert': ['Box', 'Arc', 'Pipe'],
   };
   // obstacles with a width get one of these automatically when the width is entered (load width known)
-  const W_OK = 'Clearance is sufficient for the planned transport configuration. No mitigation required.';
-  const W_NO = 'Clearance is insufficient for the planned transport configuration. Mitigation measures are required prior to transport.';
-  /* standard comments; each list opens with the app's own, followed by the wording used in the team's past reports
-     (Gaziantep–Kahramanmaraş and Best Transformer–İzmir Aliağa, Nov 2026) */
+  const W_OK = 'The clearance is sufficient for planned transportation operation. No action required.';
+  const W_NO = 'The clearance is not sufficient for planned transportation operation.';
+  /* standard remarks: the wording of the team's own reports (Tartous–Deir-Ez-Zour / Tarfawi / Zeizoun / Muhradah CCGT,
+     Astor–Gemlik, Best Transformer–İzmir Aliağa; Dec 2026), most used first. A value in {braces} is one that changes
+     from place to place (a width, a percentage, a road name): choosing the remark asks for it, the braces never reach the report. */
+  const slope = w => [3, 4, 5, 6, 7, 8, 9, 10].map(n => `The degree of the ${w} is about %${n}.`).concat(`The degree of the ${w} is about %{ }.`);
   const PHRASES = {
-    'Overhead Cable': [R.TEXT.lvLift, R.TEXT.lvOff, R.TEXT.hvOff, R.TEXT.none,
-      'Cable sag height provides sufficient clearance for the planned transport configuration. No mitigation required.',
-      'Measured cable height is within the permissible clearance for the planned transport configuration. No mitigation required.'],
-    'Overhead Structure': [R.TEXT.structure, 'The structure must be temporarily removed or bypassed prior to the passage of the convoy.', 'Passage via the right-hand lane. Sufficient clearance available; no mitigation required.', 'Passage via the left-hand lane. Sufficient clearance available; no mitigation required.', R.TEXT.none,
-      'Vertical and lateral clearances of the opposing L-shaped traffic signal gantries are sufficient for the planned transport configuration.',
-      'Vertical clearance of the opposing L-shaped traffic signal gantries is sufficient for the planned transport configuration.',
-      'Lateral clearance between the opposing L-shaped traffic signal gantries is sufficient for the planned transport configuration.',
-      'Lateral clearance on the right-hand side of the L-shaped traffic signal gantry is sufficient for the passage of the convoy.',
-      'Clearance between the L-shaped traffic signal gantries is sufficient for the passage of the convoy. No mitigation required.',
-      'Vertical clearance of the traffic signals is sufficient for the planned transport configuration. No mitigation required.',
-      'The signboard must be temporarily dismantled prior to the passage of the convoy and reinstated afterwards.'],
-    'Bridge': ['A structural assessment and static load analysis of the bridge are required prior to transport.',
-      'Major structural cracks observed. A detailed structural assessment and static load analysis of the bridge are mandatory prior to transport.',
-      'Minor surface cracks observed. A structural assessment and static load analysis of the bridge are required prior to transport.', 'The bridge is in good structural condition with no visible defects.',
-      'A new bridge is under construction along the route. The final vertical clearance is not yet known and must be verified prior to transport.'],
-    'Culvert': ['The culvert is in good structural condition with no visible defects.', 'A structural assessment and static load analysis of the bridge are required prior to transport.'],
-    'Left Turn': ['Left turn.', 'Left turn. The available turning radius accommodates the swept path of the planned transport configuration.', 'Left turn. The available turning radius does not accommodate the swept path of the planned transport configuration; geometric mitigation is required.', 'The convoy must use the opposing carriageway; temporary traffic management is required.',
-      'Left turn; take the second exit at the roundabout.', 'Left turn via the roundabout.', 'Left turn; exit the motorway.'],
-    'Right Turn': ['Right turn.', 'Right turn. The available turning radius accommodates the swept path of the planned transport configuration.', 'Right turn. The available turning radius does not accommodate the swept path of the planned transport configuration; geometric mitigation is required.', 'The convoy must use the opposing carriageway; temporary traffic management is required.',
-      'Right turn. The junction geometry is suitable for the planned transport configuration.', 'The concrete blocks must be temporarily removed to provide the required swept path for the right turn.', 'Right turn upon exiting the factory.', 'Right turn at the roundabout onto the motorway.'],
-    'Curve': ['Left-hand curve. No mitigation required.', 'Right-hand curve. No mitigation required.', 'S-bend.', 'S-bend. The available turning radii accommodate the swept path of the planned transport configuration.'],
-    'U Turn': ['U-turn. The available turning radius accommodates the swept path of the planned transport configuration.', 'The U-turn geometry is suitable for the planned transport configuration.', 'U-turn.', 'U-turn via the roundabout.'],
-    'Roundabout Turn': ['Proceed straight ahead at the roundabout.', 'Take the second exit at the roundabout.', 'Entry to the roundabout.'],
-    'Inclination': [4, 5, 6, 7, 8, 9, 10, 11, 12].map(n => `Uphill gradient of approximately ${n} %. Tractive capacity must be verified for the gross combination weight.`).concat('Uphill gradient of approximately %. Tractive capacity must be verified for the gross combination weight.'),
-    'Declination': [4, 5, 6, 7, 8, 9, 10, 11, 12].map(n => `Downhill gradient of approximately ${n} %. Braking capacity must be verified for the gross combination weight.`).concat('Downhill gradient of approximately %. Braking capacity must be verified for the gross combination weight.'),
-    'Road Condition': ['The road surface is in poor condition; minor civil works are required prior to transport.', 'The convoy must use the opposing carriageway; temporary traffic management is required.',
-      'The road surface is in good condition. No mitigation required.', 'No mitigation required.',
-      'The carriageway narrows to a single lane due to roadworks.', 'Due to ongoing roadworks, the carriageway narrows to a single lane.', 'The carriageway narrows to a single lane.',
-      'Roadworks completed; the carriageway returns to two lanes.', 'Roadworks completed.', 'Start of roadworks.',
-      'Start of roadworks. The traffic cones will be temporarily removed to allow the convoy to proceed along the planned route.', 'The traffic cones will be temporarily removed.',
-      'Roadworks ahead; passage via the right-hand lane.', 'Passage via the left-hand lane is required.', 'The convoy proceeds against the normal direction of traffic under traffic management.',
-      'The road becomes a single carriageway with one lane in each direction.', 'The road becomes a dual carriageway with two lanes in each direction.',
-      'Junction with the main road.', 'Return to the main road.', 'Security checkpoint. No mitigation required.',
-      'Tree branches encroach on the clearance envelope in some sections; vegetation trimming is required.', 'Automatic barrier; to be opened during the passage of the convoy.', 'Concrete barriers; temporary removal may be required.',
-      'A new bridge is under construction along the route. The final vertical clearance is not yet known and must be verified prior to transport.',
-      'The road is not suitable for the planned transport configuration. The road must be widened up to the main road junction, including filling and compaction works.'],
-    'Width Obstruction': [W_OK, W_NO, 'Clearance is sufficient for the passage of the convoy.'],
-    'Railroad Crossing': ['The level crossing must be coordinated with the railway operator according to the train timetable.'],
-    'Port Gate': [W_OK, W_NO, 'Port gate entrance.', 'The factory gate width is sufficient for the planned transport configuration.', 'The gate dimensions are sufficient for the planned transport configuration.',
-      'The jobsite gate is not suitable for the planned transport configuration. The gate must be widened prior to transport.', 'Exit from the jobsite gate towards the opposite direction.', 'Terminal gate entrance.', 'Cargo offloading area.'],
-    'Satellite View': ['Satellite view of the swept-path simulation.'],
-    'Drone View': ['Drone view of the swept-path simulation.'],
+    'Overhead Cable': [R.TEXT.none, R.TEXT.lvLift, R.TEXT.lvOff, R.TEXT.hvOff,
+      'A {low voltage} power line runs parallel to the road for a long distance.'],
+    'Overhead Structure': [R.TEXT.none, 'Bypass road is available.', 'Bypass road is available. See the next figure.', 'Bypass option is available.', R.TEXT.structure,
+      'Bypass route is available and further information provided below.', 'Bypass route is proposed on the following pages.',
+      'Bypass road is available. There is another lane in the opposite direction with a height clearance of {6,0} m.',
+      '{Left} side of the traffic light is suitable for the transportation.', 'Width of the traffic lights is {9,6} m.',
+      'L shape signboard to barrier width is {10} m.', 'Width from barrier to signboard is {7,4} m.', 'Middle lane can be used to pass the structure.',
+      'The road on the right side of the bridge is stabilized and can be excavated to increase the available clearance.',
+      'In order to increase the existing clearance beneath the bridge, excavation works might be carried out on the stabilized sections of both lanes to reduce the roadway elevation.'],
+    'Bridge': ['Bridge static analysis and evaluation is required.', 'Bridge static analysis and evaluation is required. Bypass road is available.',
+      'Bridge static analysis and evaluation is required. Bypass option is available.', 'The bridge is not in good condition.',
+      'Local damage was identified on the bridge girders.', 'No visible damage was observed at the bridge bearing locations.'],
+    'Culvert': ['Culvert static analysis and evaluation is required.', 'Bridge static analysis and evaluation is required.'],
+    'Left Turn': ['Turn left.', 'Turn left. No action required.', 'Keep left.', 'Turn left through the middle opening.', 'Turn left and continue through the road. No action required.',
+      'Turn left and exit the {Bergama Freeway}.', 'Turn left and proceed straight for approximately {250} m.', 'Turn left approximately {25} km after {Ithriyah}.',
+      'The plastic barriers on the road clearance must be removed. Turn left. The opposite traffic direction must be used about {1} km for planned transportation.'],
+    'Right Turn': ['Turn right.', 'Keep right.', 'Turn right. No action required.',
+      'The concrete blocks might need to be removed. Actions will be taken based on the condition of the area where the concrete blocks are located.',
+      'The right lane of the signboard is suitable for the planned transportation. Turn right. No action required.',
+      'Turn right and enter the {Eskişehir-Polatlı highway}. No action required.', 'Turn right at the roundabout and enter the {Bergama Freeway}.'],
+    'Curve': ['Right curve.', 'Left curve.', 'Right curve. No action required.', 'Left curve. No action required.', 'Right curve and access to the main road.'],
+    'U Turn': ['Make a U-turn at the roundabout.', 'Access to the opposite direction through the median opening.', 'Make a U-turn and turn onto the road on the right.',
+      'The direction of the prime mover will be changed.',
+      'Civil works are required to eliminate level differences at the U-turn area and to construct a route suitable for the operation. Necessary actions will be taken based on the condition of the area.'],
+    'Roundabout Turn': ['Roundabout.', 'Roundabout. Take the {2nd} exit at the roundabout.', 'Enter the roundabout.', 'Go straight at the roundabout.'],
+    'Inclination': slope('inclination'),
+    'Declination': slope('declination'),
+    'Road Condition': ['In general, road is in good condition, additional study will be done based on the final cargo drawing.',
+      'In general, road is in good condition, additional study will be done based on the final cargo drawing. Road width is {6,0} m.',
+      'Access to the main road.', 'Road width is {5,0} m.',
+      'The route follows an asphalt-paved road with localized potholes and surface deterioration, additional study will be done based on the final cargo drawing.',
+      'Access to the undivided two-way road.', 'Truck traffic was observed in both directions.', 'Road is in good condition. No action required.',
+      'Localized surface deterioration has been observed, and leveling might be required based on the condition of the area.', 'Keep right.', 'Keep left.',
+      'The route follows an established desert track, additional study will be done based on the final cargo drawing.',
+      'Road surface: stabilized desert soil road, additional study will be done based on the final cargo drawing.',
+      'The road is in very poor condition, with broken asphalt debris scattered across the road surface and significant pavement deterioration, additional study will be done based on the final cargo drawing.',
+      'There are surface deformations in certain parts of the road.',
+      'Road works are in progress, and the road narrows ahead, additional study will be done based on the final cargo drawing.',
+      'Access to the main road might be achieved via the opposite lane. Modifications to the existing gap might be required as part of the civil works.',
+      'Access to the main road. The direction of the prime mover will be changed.',
+      'Some improvements might be required at the bypass exit. Necessary actions will be taken based on the final condition.',
+      'Access to the {M5} way.', 'Enter the {Eskişehir-Polatlı} highway. No action required.', 'Enter to the {Deir-Ez-Zour} area.', 'Road is closed due to repairing works of the {Rastan Bridge}.',
+      'Go straight at the roundabout.', 'Use the gap to pass the straight direction.', 'Access to the one-way road.',
+      'The two roads merge into a single undivided two-way road.', 'End of divided highway. Entering an undivided road.',
+      'Access to the undivided two-way road. A parallel road with similar condition is available on the {right} side of the existing roadway.',
+      'Move on the opposite direction.', 'Automatic barrier.', 'Concrete barriers.', 'Trees are extending into the roadway in some sections.',
+      'Police checkpoint.', 'Police checkpoint. Hmin: {6,80} m, Hmax: {8,00} m, W: {5,30} m.'],
+    'Width Obstruction': [W_OK, W_NO, 'Trees. Necessary actions will be taken based on the final cargo drawing.',
+      'The container might need to be removed. Action will be taken according to the final cargo drawing.',
+      'The steel security structure might need to be removed. Action will be taken according to the final cargo drawing.',
+      'Lighting poles on the {left} side of the road. W: {6,2} m.', 'Lighting poles and power poles. Road width: {6,5} m. Distance between poles: {7} m.'],
+    'Railroad Crossing': ['Railroad crossing.'],
+    'Port Gate': [W_OK, W_NO, 'Port gate.', '{Port gate - 1}.', 'Port quay.', 'Jobsite gate.', 'Jobsite.', '{Socar Terminal} gate entrance.',
+      'Exit of the jobsite gate to the road. Width and height of the gate is suitable for planned transportation operation.',
+      'Exit of the jobsite gate to the opposite direction.', 'The maximum gate width is {6,7} m.'],
+    'Satellite View': ['Bypass illustration.',
+      'No action required. Bypass road is suitable for planned transportation. Bypass route for the bridge is illustrated on the satellite image.',
+      'The proposed transport route is illustrated on the satellite view.', 'Bypass route for the bridge is illustrated on the satellite image.',
+      'Bypass might be constructed as part of the required civil works.', 'Direction of prime movers must be changed for the planned transportation.'],
+    'Drone View': ['The proposed transport route is illustrated on the drone view.', 'Bypass illustration.'],
   };
-  for (const k of Object.keys(PHRASES)) if (!['Satellite View', 'Drone View'].includes(k) && !PHRASES[k].some(t => /^no (action|mitigation) required\.?$/i.test(t))) PHRASES[k].push('No mitigation required.');
+  for (const k of Object.keys(PHRASES)) if (!['Satellite View', 'Drone View', 'Overhead Cable', 'Overhead Structure'].includes(k) && !PHRASES[k].some(t => /^no (action|mitigation) required\.?$/i.test(t))) PHRASES[k].push('No action required.');
+  /* the standard remarks the app offered before (version 3): a saved layout drops these and takes the report wording;
+     remarks a user typed into the layout himself stay */
+  const OLD_STD = new Set(["Power must be turned off and the cables must be lifted.", "Power must be turned off.", "Power must be turned off before transportation.", "No Action Required", "Cable sag height provides sufficient clearance for the planned transport configuration. No mitigation required.", "Measured cable height is within the permissible clearance for the planned transport configuration. No mitigation required.", "Structure must be removed.", "The structure must be temporarily removed or bypassed prior to the passage of the convoy.", "Passage via the right-hand lane. Sufficient clearance available; no mitigation required.", "Passage via the left-hand lane. Sufficient clearance available; no mitigation required.", "Vertical and lateral clearances of the opposing L-shaped traffic signal gantries are sufficient for the planned transport configuration.", "Vertical clearance of the opposing L-shaped traffic signal gantries is sufficient for the planned transport configuration.", "Lateral clearance between the opposing L-shaped traffic signal gantries is sufficient for the planned transport configuration.", "Lateral clearance on the right-hand side of the L-shaped traffic signal gantry is sufficient for the passage of the convoy.", "Clearance between the L-shaped traffic signal gantries is sufficient for the passage of the convoy. No mitigation required.", "Vertical clearance of the traffic signals is sufficient for the planned transport configuration. No mitigation required.", "The signboard must be temporarily dismantled prior to the passage of the convoy and reinstated afterwards.", "A structural assessment and static load analysis of the bridge are required prior to transport.", "Major structural cracks observed. A detailed structural assessment and static load analysis of the bridge are mandatory prior to transport.", "Minor surface cracks observed. A structural assessment and static load analysis of the bridge are required prior to transport.", "The bridge is in good structural condition with no visible defects.", "A new bridge is under construction along the route. The final vertical clearance is not yet known and must be verified prior to transport.", "No mitigation required.", "The culvert is in good structural condition with no visible defects.", "Left turn.", "Left turn. The available turning radius accommodates the swept path of the planned transport configuration.", "Left turn. The available turning radius does not accommodate the swept path of the planned transport configuration; geometric mitigation is required.", "The convoy must use the opposing carriageway; temporary traffic management is required.", "Left turn; take the second exit at the roundabout.", "Left turn via the roundabout.", "Left turn; exit the motorway.", "Right turn.", "Right turn. The available turning radius accommodates the swept path of the planned transport configuration.", "Right turn. The available turning radius does not accommodate the swept path of the planned transport configuration; geometric mitigation is required.", "Right turn. The junction geometry is suitable for the planned transport configuration.", "The concrete blocks must be temporarily removed to provide the required swept path for the right turn.", "Right turn upon exiting the factory.", "Right turn at the roundabout onto the motorway.", "Left-hand curve. No mitigation required.", "Right-hand curve. No mitigation required.", "S-bend.", "S-bend. The available turning radii accommodate the swept path of the planned transport configuration.", "U-turn. The available turning radius accommodates the swept path of the planned transport configuration.", "The U-turn geometry is suitable for the planned transport configuration.", "U-turn.", "U-turn via the roundabout.", "Proceed straight ahead at the roundabout.", "Take the second exit at the roundabout.", "Entry to the roundabout.", "Uphill gradient of approximately 4 %. Tractive capacity must be verified for the gross combination weight.", "Uphill gradient of approximately 5 %. Tractive capacity must be verified for the gross combination weight.", "Uphill gradient of approximately 6 %. Tractive capacity must be verified for the gross combination weight.", "Uphill gradient of approximately 7 %. Tractive capacity must be verified for the gross combination weight.", "Uphill gradient of approximately 8 %. Tractive capacity must be verified for the gross combination weight.", "Uphill gradient of approximately 9 %. Tractive capacity must be verified for the gross combination weight.", "Uphill gradient of approximately 10 %. Tractive capacity must be verified for the gross combination weight.", "Uphill gradient of approximately 11 %. Tractive capacity must be verified for the gross combination weight.", "Uphill gradient of approximately 12 %. Tractive capacity must be verified for the gross combination weight.", "Uphill gradient of approximately %. Tractive capacity must be verified for the gross combination weight.", "Downhill gradient of approximately 4 %. Braking capacity must be verified for the gross combination weight.", "Downhill gradient of approximately 5 %. Braking capacity must be verified for the gross combination weight.", "Downhill gradient of approximately 6 %. Braking capacity must be verified for the gross combination weight.", "Downhill gradient of approximately 7 %. Braking capacity must be verified for the gross combination weight.", "Downhill gradient of approximately 8 %. Braking capacity must be verified for the gross combination weight.", "Downhill gradient of approximately 9 %. Braking capacity must be verified for the gross combination weight.", "Downhill gradient of approximately 10 %. Braking capacity must be verified for the gross combination weight.", "Downhill gradient of approximately 11 %. Braking capacity must be verified for the gross combination weight.", "Downhill gradient of approximately 12 %. Braking capacity must be verified for the gross combination weight.", "Downhill gradient of approximately %. Braking capacity must be verified for the gross combination weight.", "The road surface is in poor condition; minor civil works are required prior to transport.", "The road surface is in good condition. No mitigation required.", "The carriageway narrows to a single lane due to roadworks.", "Due to ongoing roadworks, the carriageway narrows to a single lane.", "The carriageway narrows to a single lane.", "Roadworks completed; the carriageway returns to two lanes.", "Roadworks completed.", "Start of roadworks.", "Start of roadworks. The traffic cones will be temporarily removed to allow the convoy to proceed along the planned route.", "The traffic cones will be temporarily removed.", "Roadworks ahead; passage via the right-hand lane.", "Passage via the left-hand lane is required.", "The convoy proceeds against the normal direction of traffic under traffic management.", "The road becomes a single carriageway with one lane in each direction.", "The road becomes a dual carriageway with two lanes in each direction.", "Junction with the main road.", "Return to the main road.", "Security checkpoint. No mitigation required.", "Tree branches encroach on the clearance envelope in some sections; vegetation trimming is required.", "Automatic barrier; to be opened during the passage of the convoy.", "Concrete barriers; temporary removal may be required.", "The road is not suitable for the planned transport configuration. The road must be widened up to the main road junction, including filling and compaction works.", "Clearance is sufficient for the planned transport configuration. No mitigation required.", "Clearance is insufficient for the planned transport configuration. Mitigation measures are required prior to transport.", "Clearance is sufficient for the passage of the convoy.", "The level crossing must be coordinated with the railway operator according to the train timetable.", "Port gate entrance.", "The factory gate width is sufficient for the planned transport configuration.", "The gate dimensions are sufficient for the planned transport configuration.", "The jobsite gate is not suitable for the planned transport configuration. The gate must be widened prior to transport.", "Exit from the jobsite gate towards the opposite direction.", "Terminal gate entrance.", "Cargo offloading area.", "Satellite view of the swept-path simulation.", "Drone view of the swept-path simulation.", "Right-hand curve. The available turning radius accommodates the swept path of the planned transport configuration.", "Left-hand curve. The available turning radius accommodates the swept path of the planned transport configuration."]);
 
   const SUBLABEL = { 'Overhead Cable': 'Line Type', 'Overhead Structure': 'Structure Type', 'Bridge': 'Bridge Type', 'Culvert': 'Culvert Type' };
   /* 23.11.2026 text revision: shown names and phrases renamed by the team; built-in keys stay (rules and records use them).
@@ -79,10 +102,11 @@
     if (g) return g[1] === 'in' ? `Uphill gradient of approximately ${g[2]}${g[2] ? ' ' : ''}%. Tractive capacity must be verified for the gross combination weight.` : `Downhill gradient of approximately ${g[2]}${g[2] ? ' ' : ''}%. Braking capacity must be verified for the gross combination weight.`;
     return p;
   };
+  const REPHRASE_OLD = new Set(Object.keys(REPHRASE));
   const FORMAT = 'route-survey-layout';
   function defaults() {
     return {
-      format: FORMAT, version: 3, name: 'Standart',
+      format: FORMAT, version: 4, name: 'Standart',
       heightLabels: ['H', 'H1', 'H2', 'H3', 'HL', 'HM', 'HR'], widthLabels: ['W', 'W1', 'W2', 'W3'],
       types: TYPES.map(k => ({
         key: k, label: LABELS[k] || k, builtin: true, hidden: false, quick: QUICK.includes(k),
@@ -109,11 +133,12 @@
         // layouts saved before version 2 take the new H/W defaults for built-in types
         heights: byKey[key] && !(L.version >= 2) ? base.heights : !!t.heights, widths: byKey[key] && !(L.version >= 2) ? base.widths : !!t.widths, subLabel: str(t.subLabel) || base.subLabel,
         sub: t.sub != null ? lines(t.sub).map(x => L.version >= 3 ? x : rephrase(x)) : base.sub, nameField: t.nameField != null ? str(t.nameField) : base.nameField,
-        spansField: t.spansField != null ? str(t.spansField) : base.spansField, phrases: t.phrases != null ? lines(t.phrases).map(x => L.version >= 3 ? x : rephrase(x)) : base.phrases,
+        spansField: t.spansField != null ? str(t.spansField) : base.spansField,
+        phrases: t.phrases == null ? base.phrases : L.version >= 4 || !byKey[key] ? lines(t.phrases) : base.phrases.concat(lines(t.phrases).filter(x => !OLD_STD.has(x) && !OLD_STD.has(rephrase(x)) && !REPHRASE_OLD.has(x) && !base.phrases.includes(x))),
       });
     }
     for (const t of d.types) if (!seen.has(t.key)) types.push(t);
-    return { format: FORMAT, version: 3, name: str(L.name) || 'Özel şablon',
+    return { format: FORMAT, version: 4, name: str(L.name) || 'Özel şablon',
       heightLabels: L.heightLabels ? list(L.heightLabels) : d.heightLabels, widthLabels: L.widthLabels ? list(L.widthLabels) : d.widthLabels, types };
   }
   let CUR = defaults();
